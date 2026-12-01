@@ -1,0 +1,9 @@
+Until.xcodeproj/
+build/
+DerivedData/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+*.ipa
+*.dSYM.zip
+*.dSYM

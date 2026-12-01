@@ -1,0 +1,83 @@
+name: Until
+options:
+  bundleIdPrefix: com.until
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGNING_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_IDENTITY: ""
+
+targets:
+  Until:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: UntilApp
+        excludes:
+          - Resources/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.until.countdown
+        INFOPLIST_FILE: UntilApp/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    dependencies:
+      - target: UntilWidgetExtension
+        embed: true
+        codeSign: false
+
+  UntilWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: UntilWidget
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.until.countdown.widget
+        INFOPLIST_FILE: UntilWidget/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+
+  UntilTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: UntilTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.until.countdown.tests
+        GENERATE_INFOPLIST_FILE: YES
+        ENABLE_TESTING_SEARCH_PATHS: YES
+    dependencies:
+      - target: Until
+
+schemes:
+  Until:
+    build:
+      targets:
+        Until: all
+        UntilWidgetExtension: all
+        UntilTests: [test]
+    test:
+      targets:
+        - UntilTests

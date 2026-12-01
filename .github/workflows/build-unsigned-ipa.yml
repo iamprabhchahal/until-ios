@@ -1,0 +1,95 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Xcode and Swift toolchains
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen and generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Run Swift Testing suite on iOS Simulator
+        run: |
+          SIM_ID=$(python3 -c "
+          import json, subprocess
+          raw = subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '--json'])
+          data = json.loads(raw)
+          best = None
+          for runtime, devs in sorted(data.get('devices', {}).items(), reverse=True):
+              if 'iOS' not in runtime:
+                  continue
+              for d in devs:
+                  if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                      best = d['udid']
+                      break
+              if best:
+                  break
+          if not best:
+              raise SystemExit('No available iPhone simulator found')
+          print(best)
+          ")
+          echo "Using Simulator UDID: $SIM_ID"
+          xcodebuild test \
+            -project Until.xcodeproj \
+            -scheme Until \
+            -destination "platform=iOS Simulator,id=${SIM_ID}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Build unsigned Release iOS app (arm64)
+        run: |
+          xcodebuild build \
+            -project Until.xcodeproj \
+            -scheme Until \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_STYLE=Manual \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Package and verify Until-unsigned.ipa
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Until.app"
+          test -d "$APP_PATH"
+          rm -rf build/Payload Until-unsigned.ipa
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/Until.app
+          find build/Payload -name "_CodeSignature" -type d -exec rm -rf {} +
+          test -f build/Payload/Until.app/Info.plist
+          test -d build/Payload/Until.app/PlugIns/UntilWidgetExtension.appex
+          lipo -info build/Payload/Until.app/Until | grep -q "arm64"
+          (cd build && zip -qry ../Until-unsigned.ipa Payload)
+          ls -lh Until-unsigned.ipa
+          unzip -l Until-unsigned.ipa | head -n 40
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Until-unsigned-ipa
+          path: Until-unsigned.ipa
+          retention-days: 30
