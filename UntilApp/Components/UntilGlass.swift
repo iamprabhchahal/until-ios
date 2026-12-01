@@ -20,7 +20,7 @@ public struct UntilGlassContainer<Content: View>: View {
     }
 }
 
-private struct UntilGlassModifier<S: Shape>: ViewModifier {
+private struct UntilGlassModifier<S: InsettableShape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
     let shape: S
@@ -52,7 +52,7 @@ private struct UntilGlassModifier<S: Shape>: ViewModifier {
 }
 
 public extension View {
-    func untilGlass<S: Shape>(
+    func untilGlass<S: InsettableShape>(
         in shape: S = Capsule(),
         interactive: Bool = false,
         tint: Color? = nil,
