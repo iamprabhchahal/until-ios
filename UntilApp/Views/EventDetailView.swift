@@ -38,6 +38,7 @@ public struct EventDetailView: View {
     @State private var showDeleteConfirm = false
     @State private var shareImage: UIImage?
     @State private var showShareSheet = false
+    @State private var viewportSize: CGSize = CGSize(width: 393, height: 852)
 
     // Edit form states
     @State private var draftTitle = ""
@@ -46,7 +47,12 @@ public struct EventDetailView: View {
     @State private var draftRepeat: RepeatRule = .none
     @State private var draftReminders: [Int] = []
     @State private var pickerItem: PhotosPickerItem?
-    @State private var viewportSize: CGSize = CGSize(width: 393, height: 852)
+
+    // Unsplash search inside Change Background sheet
+    @State private var bgSearchQuery = ""
+    @State private var bgSearchResults: [PhotoSearchResult] = []
+    @State private var bgSearching = false
+    @State private var bgSavingPhoto = false
 
     public init(eventID: String) {
         self.eventID = eventID
@@ -60,7 +66,6 @@ public struct EventDetailView: View {
         min(660, viewportSize.height * 0.78)
     }
 
-    /// 0 when drawer closed, 1 when drawer fully open
     private var drawerProgress: Double {
         let openY = showSnippets ? drawerDragY : drawerHeight + drawerDragY
         let clamped = min(drawerHeight, max(0, openY))
@@ -87,67 +92,21 @@ public struct EventDetailView: View {
                     )
 
                     ZStack {
-                        EventBackgroundView(
-                            backgroundType: ev.backgroundType,
-                            backgroundValue: ev.backgroundValue,
-                            cropScale: ev.cropScale,
-                            cropOffsetX: ev.cropOffsetX,
-                            cropOffsetY: ev.cropOffsetY,
-                            dimOpacity: ev.dimOpacity
-                        )
-                        .ignoresSafeArea()
+                        // Swipe-up gesture is ONLY on the background + hero text layer so buttons above NEVER lose taps
+                        ZStack {
+                            EventBackgroundView(
+                                backgroundType: ev.backgroundType,
+                                backgroundValue: ev.backgroundValue,
+                                cropScale: ev.cropScale,
+                                cropOffsetX: ev.cropOffsetX,
+                                cropOffsetY: ev.cropOffsetY,
+                                dimOpacity: ev.dimOpacity
+                            )
+                            .ignoresSafeArea()
 
-                        VStack {
-                            // Top Bar
-                            HStack {
-                                Button {
-                                    dismiss()
-                                } label: {
-                                    Image(systemName: "chevron.down")
-                                        .font(.system(size: 17, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .frame(width: 44, height: 44)
-                                        .untilGlass(in: Circle(), interactive: true, themeMode: .dark)
-                                }
-                                .buttonStyle(TactileButtonStyle(haptic: .light))
-
+                            VStack(spacing: 8) {
                                 Spacer()
 
-                                HStack(spacing: 10) {
-                                    Button {
-                                        renderShareCard(event: ev, category: category, display: display, activeFont: activeFont)
-                                    } label: {
-                                        Image(systemName: "square.and.arrow.up")
-                                            .font(.system(size: 16, weight: .semibold))
-                                            .foregroundStyle(.white)
-                                            .frame(width: 44, height: 44)
-                                            .untilGlass(in: Circle(), interactive: true, themeMode: .dark)
-                                    }
-                                    .buttonStyle(TactileButtonStyle(haptic: .soft))
-
-                                    Button {
-                                        let opening = !showActionMenu
-                                        if opening { HapticEngine.shared.playSoftImpact() }
-                                        withAnimation(.spring(duration: 0.26, bounce: 0.0)) {
-                                            showActionMenu.toggle()
-                                        }
-                                    } label: {
-                                        Image(systemName: "ellipsis")
-                                            .font(.system(size: 17, weight: .bold))
-                                            .foregroundStyle(.white)
-                                            .frame(width: 44, height: 44)
-                                            .untilGlass(in: Circle(), interactive: true, themeMode: .dark)
-                                    }
-                                    .buttonStyle(TactileButtonStyle(haptic: .none))
-                                }
-                            }
-                            .padding(.horizontal, 18)
-                            .padding(.top, 10)
-
-                            Spacer()
-
-                            // Hero Countdown Typography
-                            VStack(spacing: 8) {
                                 if let category {
                                     HStack(spacing: 6) {
                                         Image(systemName: category.sfSymbol)
@@ -165,8 +124,9 @@ public struct EventDetailView: View {
 
                                 Text(display.primaryLabel)
                                     .font(.system(size: 15, weight: .bold, design: .monospaced))
+                                    .monospacedDigit()
                                     .tracking(2.0)
-                                    .foregroundStyle(Color.white.opacity(0.90))
+                                    .foregroundStyle(Color.white.opacity(0.92))
 
                                 Text(ev.title)
                                     .font(activeFont.font(size: 46, weight: .bold))
@@ -185,70 +145,122 @@ public struct EventDetailView: View {
                                         .foregroundStyle(Color.white.opacity(0.55))
                                         .padding(.top, 2)
                                 }
+
+                                Spacer()
                             }
+                        }
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 24)
+                                .onChanged { value in
+                                    guard !showSnippets, abs(value.translation.height) > abs(value.translation.width) else { return }
+                                    if value.translation.height < 0 {
+                                        drawerDragY = value.translation.height
+                                    }
+                                }
+                                .onEnded { value in
+                                    guard !showSnippets else { return }
+                                    if value.translation.height < -60 || value.velocity.height < -480 {
+                                        HapticEngine.shared.playSoftImpact()
+                                        withAnimation(.spring(duration: 0.30, bounce: 0.12)) {
+                                            drawerDragY = 0
+                                            showSnippets = true
+                                        }
+                                    } else {
+                                        withAnimation(.spring(duration: 0.22)) {
+                                            drawerDragY = 0
+                                        }
+                                    }
+                                }
+                        )
+                    }
+                    .overlay(alignment: .top) {
+                        HStack {
+                            Button {
+                                dismiss()
+                            } label: {
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 17, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 44, height: 44)
+                                    .untilGlass(in: Circle(), themeMode: .dark)
+                            }
+                            .buttonStyle(TactileButtonStyle(haptic: .light))
 
                             Spacer()
 
-                            // Pull-Up Snippets Pill
-                            Button {
-                                HapticEngine.shared.playSoftImpact()
-                                withAnimation(.spring(duration: 0.34, bounce: 0.0)) {
-                                    drawerDragY = 0
-                                    showSnippets = true
+                            HStack(spacing: 10) {
+                                Button {
+                                    renderShareCard(event: ev, category: category, display: display, activeFont: activeFont)
+                                } label: {
+                                    Image(systemName: "square.and.arrow.up")
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 44, height: 44)
+                                        .untilGlass(in: Circle(), themeMode: .dark)
                                 }
-                            } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "chevron.up")
-                                        .font(.system(size: 12, weight: .bold))
-                                    Text(snippetCount > 0 ? "Snippets (\(snippetCount))" : "Pull up for Snippets")
-                                        .font(.system(size: 14, weight: .semibold))
+                                .buttonStyle(TactileButtonStyle(haptic: .soft))
+
+                                Button {
+                                    let opening = !showActionMenu
+                                    if opening {
+                                        HapticEngine.shared.playSoftImpact()
+                                    } else {
+                                        HapticEngine.shared.playLightImpact()
+                                    }
+                                    withAnimation(.spring(duration: 0.24, bounce: 0.0)) {
+                                        showActionMenu.toggle()
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis")
+                                        .font(.system(size: 17, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 44, height: 44)
+                                        .untilGlass(in: Circle(), themeMode: .dark)
                                 }
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 20)
-                                .frame(height: 44)
-                                .untilGlass(in: Capsule(), interactive: true, themeMode: .dark)
+                                .buttonStyle(TactileButtonStyle(haptic: .none))
                             }
-                            .buttonStyle(TactileButtonStyle(haptic: .none))
-                            .padding(.bottom, 22)
                         }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 10)
+                    }
+                    .overlay(alignment: .bottom) {
+                        Button {
+                            HapticEngine.shared.playSoftImpact()
+                            withAnimation(.spring(duration: 0.30, bounce: 0.0)) {
+                                drawerDragY = 0
+                                showSnippets = true
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "chevron.up")
+                                    .font(.system(size: 12, weight: .bold))
+                                Text(snippetCount > 0 ? "Snippets (\(snippetCount))" : "Pull up for Snippets")
+                                    .font(.system(size: 14, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 20)
+                            .frame(height: 44)
+                            .untilGlass(in: Capsule(), themeMode: .dark)
+                        }
+                        .buttonStyle(TactileButtonStyle(haptic: .none))
+                        .padding(.bottom, 22)
                     }
                     .scaleEffect(1.0 - (0.05 * drawerProgress))
                     .clipShape(RoundedRectangle(cornerRadius: 28 * drawerProgress, style: .continuous))
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 20)
-                            .onChanged { value in
-                                guard !showSnippets else { return }
-                                if value.translation.height < 0 {
-                                    drawerDragY = value.translation.height
-                                }
-                            }
-                            .onEnded { value in
-                                guard !showSnippets else { return }
-                                if value.translation.height < -65 || value.velocity.height < -480 {
-                                    HapticEngine.shared.playSoftImpact()
-                                    withAnimation(.spring(duration: 0.32, bounce: 0.14)) {
-                                        drawerDragY = 0
-                                        showSnippets = true
-                                    }
-                                } else {
-                                    withAnimation(.spring(duration: 0.25)) {
-                                        drawerDragY = 0
-                                    }
-                                }
-                            }
-                    )
                 }
 
                 // Origin-Anchored Enlarged "..." Action Menu
                 if showActionMenu {
                     Color.black.opacity(0.28)
                         .ignoresSafeArea()
+                        .contentShape(Rectangle())
                         .onTapGesture {
-                            withAnimation(.easeOut(duration: 0.15)) {
+                            withAnimation(.easeOut(duration: 0.14)) {
                                 showActionMenu = false
                             }
                         }
+                        .zIndex(19)
                         .transition(.opacity)
 
                     VStack {
@@ -260,6 +272,7 @@ public struct EventDetailView: View {
                         }
                         Spacer()
                     }
+                    .zIndex(20)
                     .transition(.scale(scale: 0.88, anchor: .topTrailing).combined(with: .opacity))
                 }
 
@@ -267,12 +280,14 @@ public struct EventDetailView: View {
                 if showSnippets {
                     Color.black.opacity(0.38 * drawerProgress)
                         .ignoresSafeArea()
+                        .contentShape(Rectangle())
                         .onTapGesture {
-                            withAnimation(.easeOut(duration: 0.22)) {
+                            withAnimation(.easeOut(duration: 0.20)) {
                                 showSnippets = false
                                 drawerDragY = 0
                             }
                         }
+                        .zIndex(29)
                         .transition(.opacity)
 
                     VStack {
@@ -282,7 +297,7 @@ public struct EventDetailView: View {
                             dragTranslationY: $drawerDragY,
                             drawerHeight: drawerHeight,
                             onClose: {
-                                withAnimation(.easeOut(duration: 0.22)) {
+                                withAnimation(.easeOut(duration: 0.20)) {
                                     showSnippets = false
                                     drawerDragY = 0
                                 }
@@ -291,6 +306,7 @@ public struct EventDetailView: View {
                         .offset(y: max(0, drawerDragY))
                     }
                     .ignoresSafeArea(edges: .bottom)
+                    .zIndex(30)
                     .transition(.move(edge: .bottom))
                 }
             }
@@ -401,7 +417,9 @@ public struct EventDetailView: View {
                 }
                 menuDivider(palette)
                 menuItem("Change Background", icon: "photo", palette: palette) {
+                    bgSearchQuery = event.title
                     activeModal = .background
+                    Task { await runBackgroundUnsplashSearch(query: event.title) }
                 }
                 if event.backgroundType == .photo {
                     menuDivider(palette)
@@ -449,7 +467,6 @@ public struct EventDetailView: View {
         .frame(maxHeight: viewportSize.height * 0.68)
         .untilGlass(
             in: RoundedRectangle(cornerRadius: 24, style: .continuous),
-            interactive: true,
             themeMode: store.settings.themeMode
         )
         .shadow(color: .black.opacity(0.28), radius: 24, x: 0, y: 12)
@@ -464,7 +481,7 @@ public struct EventDetailView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button {
-            withAnimation(.easeOut(duration: 0.14)) {
+            withAnimation(.easeOut(duration: 0.12)) {
                 showActionMenu = false
             }
             action()
@@ -480,6 +497,7 @@ public struct EventDetailView: View {
             .foregroundStyle(isDestructive ? palette.danger : palette.text)
             .padding(.horizontal, 18)
             .frame(minHeight: 50)
+            .contentShape(Rectangle())
         }
         .buttonStyle(TactileButtonStyle(scaleTo: 0.98, haptic: .selection))
     }
@@ -662,7 +680,52 @@ public struct EventDetailView: View {
                     List {
                         Section("Photo Library") {
                             PhotosPicker(selection: $pickerItem, matching: .images) {
-                                Label("Choose New Photo", systemImage: "photo.on.rectangle")
+                                Label("Choose from Library", systemImage: "photo.on.rectangle")
+                            }
+                        }
+                        Section("Unsplash Wallpapers") {
+                            HStack(spacing: 8) {
+                                TextField("Search Unsplash...", text: $bgSearchQuery)
+                                    .submitLabel(.search)
+                                    .onSubmit {
+                                        Task { await runBackgroundUnsplashSearch(query: bgSearchQuery) }
+                                    }
+                                Button("Search") {
+                                    Task { await runBackgroundUnsplashSearch(query: bgSearchQuery) }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+
+                            if bgSearching || bgSavingPhoto {
+                                ProgressView()
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                            } else if !bgSearchResults.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 10) {
+                                        ForEach(bgSearchResults) { item in
+                                            Button {
+                                                Task {
+                                                    await applyUnsplashBackground(item, to: event)
+                                                }
+                                            } label: {
+                                                AsyncImage(url: item.thumbURL) { phase in
+                                                    switch phase {
+                                                    case .success(let image):
+                                                        image.resizable().scaledToFill()
+                                                    default:
+                                                        Color.secondary.opacity(0.2)
+                                                    }
+                                                }
+                                                .frame(width: 92, height: 130)
+                                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                            }
+                                            .buttonStyle(TactileButtonStyle(haptic: .selection))
+                                        }
+                                    }
+                                    .padding(.vertical, 6)
+                                }
                             }
                         }
                         Section("Gradients") {
@@ -719,6 +782,32 @@ public struct EventDetailView: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func runBackgroundUnsplashSearch(query: String) async {
+        bgSearching = true
+        defer { bgSearching = false }
+        if let hits = try? await PhotoSearchService.searchLiveWallpapers(rawQuery: query) {
+            bgSearchResults = hits
+        }
+    }
+
+    private func applyUnsplashBackground(_ item: PhotoSearchResult, to event: CountdownEvent) async {
+        bgSavingPhoto = true
+        defer { bgSavingPhoto = false }
+        PhotoSearchService.trackUnsplashDownloadIfNeeded(item)
+        if let fileName = try? await MediaStorage.downloadAndSaveRemoteImage(from: item.fullURL) {
+            var copy = event
+            copy.backgroundType = .photo
+            copy.backgroundValue = fileName
+            copy.photoAttribution = "\(item.author) • \(item.source)"
+            copy.cropScale = 1.0
+            copy.cropOffsetX = 0.0
+            copy.cropOffsetY = 0.0
+            store.updateEvent(copy)
+            HapticEngine.shared.playSuccess()
+            activeModal = nil
+        }
     }
 
     private func renderShareCard(

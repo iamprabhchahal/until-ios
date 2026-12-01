@@ -147,18 +147,22 @@ nonisolated struct UntilCoreTests {
         #expect(AutoCategoryDetector.detect(from: "   \n") == nil)
     }
 
-    @Test("AestheticPhotoQueryBuilder strips personal noise and prioritizes aesthetic wallpaper queries")
+    @Test("AestheticPhotoQueryBuilder strips personal noise while preserving destination subjects")
     func aestheticPhotoQuery() {
         let empty = AestheticPhotoQueryBuilder.build(from: "   ")
         #expect(empty.wallhavenQuery == "minimalist landscape")
 
         let birthday = AestheticPhotoQueryBuilder.build(from: "Mom's 50th Birthday Party")
-        #expect(birthday.wallhavenQuery == "minimalist warm lights bokeh")
-        #expect(!birthday.wallhavenQuery.contains("mom"))
+        #expect(birthday.stockQuery == "minimalist warm glowing bokeh lights aesthetic")
+        #expect(!birthday.stockQuery.contains("mom"))
+
+        let tokyo = AestheticPhotoQueryBuilder.build(from: "Tokyo Trip 2027")
+        #expect(tokyo.stockQuery == "tokyo aesthetic")
+        #expect(tokyo.wallhavenQuery == "tokyo minimal")
 
         let custom = AestheticPhotoQueryBuilder.build(from: "Sarah's 1st Pottery Studio")
         #expect(custom.wallhavenQuery == "sarah pottery studio minimal")
-        #expect(custom.stockQuery == "sarah pottery studio aesthetic minimalist wallpaper")
+        #expect(custom.stockQuery == "sarah pottery studio aesthetic")
     }
 
     @Test("BackupBundle JSON round-trip and 7-day widget midnight timeline stay consistent")

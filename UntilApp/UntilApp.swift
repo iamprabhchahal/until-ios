@@ -22,6 +22,7 @@ private final class NotificationRouterDelegate: NSObject, UNUserNotificationCent
 
 @main
 public struct UntilApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var store = UntilStore()
     @State private var deepLinkedEventID: String?
     @State private var deepLinkedCreate = false
@@ -56,6 +57,11 @@ public struct UntilApp: App {
                     deepLinkedEventID = id
                 }
                 UNUserNotificationCenter.current().delegate = notificationDelegate
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active || phase == .background {
+                    store.pushWidgetSnapshotAndReload()
+                }
             }
             .onOpenURL { url in
                 guard url.scheme == AppConstants.urlScheme else { return }

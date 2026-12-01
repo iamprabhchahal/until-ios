@@ -21,6 +21,17 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Inject Unsplash API key into Info.plist (CI only)
+        env:
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+        run: |
+          if [ -z "$UNSPLASH_ACCESS_KEY" ]; then
+            echo "UNSPLASH_ACCESS_KEY secret is not configured"
+            exit 1
+          fi
+          /usr/libexec/PlistBuddy -c "Delete :UNSPLASH_ACCESS_KEY" UntilApp/Resources/Info.plist 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UNSPLASH_ACCESS_KEY string $UNSPLASH_ACCESS_KEY" UntilApp/Resources/Info.plist
+
       - name: Install XcodeGen and generate Xcode project
         run: |
           brew install xcodegen
@@ -81,6 +92,7 @@ jobs:
           cp -R "$APP_PATH" build/Payload/Until.app
           find build/Payload -name "_CodeSignature" -type d -exec rm -rf {} +
           test -f build/Payload/Until.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :UNSPLASH_ACCESS_KEY" build/Payload/Until.app/Info.plist >/dev/null
           test -d build/Payload/Until.app/PlugIns/UntilWidgetExtension.appex
           lipo -info build/Payload/Until.app/Until | grep -q "arm64"
           (cd build && zip -qry ../Until-unsigned.ipa Payload)

@@ -342,9 +342,11 @@ private struct SwipeableTodoRow: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .offset(x: offsetX)
             .gesture(
-                DragGesture(minimumDistance: 14)
+                DragGesture(minimumDistance: 16)
                     .onChanged { value in
                         let tx = value.translation.width
+                        let ty = value.translation.height
+                        guard abs(tx) > abs(ty) * 1.4 || offsetX != 0 else { return }
                         if tx <= 0 {
                             offsetX = tx
                             let isArmed = (tx < deleteThreshold)

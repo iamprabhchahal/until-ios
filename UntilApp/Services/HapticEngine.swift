@@ -28,11 +28,16 @@ public final class HapticEngine {
     private let notificationGenerator = UINotificationFeedbackGenerator()
 
     private init() {
-        prepareEngineIfNeeded()
+        softGenerator.prepare()
+        rigidGenerator.prepare()
+        lightGenerator.prepare()
+        selectionGenerator.prepare()
+        notificationGenerator.prepare()
     }
 
-    private func prepareEngineIfNeeded() {
-        guard supportsCoreHaptics, engine == nil else { return }
+    private func ensureCoreEngineReady() -> CHHapticEngine? {
+        guard supportsCoreHaptics else { return nil }
+        if let engine { return engine }
         do {
             let hapticEngine = try CHHapticEngine()
             hapticEngine.playsHapticsOnly = true
@@ -49,34 +54,11 @@ public final class HapticEngine {
             }
             try hapticEngine.start()
             self.engine = hapticEngine
+            return hapticEngine
         } catch {
-            logger.debug("CoreHaptics unavailable, falling back to UIKit feedback generators: \(error.localizedDescription, privacy: .public)")
+            logger.debug("CoreHaptics unavailable, using UIKit haptics: \(error.localizedDescription, privacy: .public)")
             supportsCoreHaptics = false
-        }
-    }
-
-    private func playCoreTransientPattern(_ events: [(time: TimeInterval, intensity: Float, sharpness: Float)]) -> Bool {
-        guard isEnabled, supportsCoreHaptics else { return false }
-        prepareEngineIfNeeded()
-        guard let engine else { return false }
-        do {
-            try engine.start()
-            let chEvents = events.map { item in
-                CHHapticEvent(
-                    eventType: .hapticTransient,
-                    parameters: [
-                        CHHapticEventParameter(parameterID: .hapticIntensity, value: item.intensity),
-                        CHHapticEventParameter(parameterID: .hapticSharpness, value: item.sharpness),
-                    ],
-                    relativeTime: item.time
-                )
-            }
-            let pattern = try CHHapticPattern(events: chEvents, parameters: [])
-            let player = try engine.makePlayer(with: pattern)
-            try player.start(atTime: CHHapticTimeImmediate)
-            return true
-        } catch {
-            return false
+            return nil
         }
     }
 
@@ -97,52 +79,73 @@ public final class HapticEngine {
 
     public func playSoftImpact() {
         guard isEnabled else { return }
-        if playCoreTransientPattern([(0, 0.58, 0.24)]) { return }
+        softGenerator.impactOccurred(intensity: 0.85)
         softGenerator.prepare()
-        softGenerator.impactOccurred(intensity: 0.8)
     }
 
     public func playRigidImpact() {
         guard isEnabled else { return }
-        if playCoreTransientPattern([(0, 0.88, 0.86)]) { return }
+        rigidGenerator.impactOccurred(intensity: 0.92)
         rigidGenerator.prepare()
-        rigidGenerator.impactOccurred(intensity: 0.9)
     }
 
     public func playLightImpact() {
         guard isEnabled else { return }
+        lightGenerator.impactOccurred(intensity: 0.72)
         lightGenerator.prepare()
-        lightGenerator.impactOccurred(intensity: 0.7)
     }
 
     public func playSelection() {
         guard isEnabled else { return }
-        selectionGenerator.prepare()
         selectionGenerator.selectionChanged()
+        selectionGenerator.prepare()
     }
 
     public func playSuccess() {
         guard isEnabled else { return }
-        notificationGenerator.prepare()
         notificationGenerator.notificationOccurred(.success)
+        notificationGenerator.prepare()
     }
 
     /// Two-stage Core Haptics tactile envelope matching the card-reveal spring.
     public func playRevealPulse() {
         guard isEnabled else { return }
-        if playCoreTransientPattern([
-            (0.0, 0.65, 0.28),
-            (0.085, 0.92, 0.85),
-        ]) {
-            return
+        if let engine = ensureCoreEngineReady() {
+            do {
+                try engine.start()
+                let events = [
+                    CHHapticEvent(
+                        eventType: .hapticTransient,
+                        parameters: [
+                            CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.65),
+                            CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.28),
+                        ],
+                        relativeTime: 0.0
+                    ),
+                    CHHapticEvent(
+                        eventType: .hapticTransient,
+                        parameters: [
+                            CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.92),
+                            CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.85),
+                        ],
+                        relativeTime: 0.085
+                    ),
+                ]
+                let pattern = try CHHapticPattern(events: events, parameters: [])
+                let player = try engine.makePlayer(with: pattern)
+                try player.start(atTime: CHHapticTimeImmediate)
+                return
+            } catch {
+                // Fall back to synchronized UIKit two-tap below
+            }
         }
-        softGenerator.prepare()
+
         softGenerator.impactOccurred(intensity: 0.85)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(85))
             guard self.isEnabled else { return }
-            self.rigidGenerator.prepare()
             self.rigidGenerator.impactOccurred(intensity: 0.95)
+            self.rigidGenerator.prepare()
         }
     }
 }

@@ -24,7 +24,6 @@ private struct UntilGlassModifier<S: InsettableShape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var colorScheme
     let shape: S
-    let interactive: Bool
     let tint: Color?
     let themeMode: ThemeMode
 
@@ -35,8 +34,7 @@ private struct UntilGlassModifier<S: InsettableShape>: ViewModifier {
                 .background(palette.surface, in: shape)
                 .overlay(shape.strokeBorder(palette.borderStrong, lineWidth: 1))
         } else if #available(iOS 26.0, *) {
-            let base: Glass = interactive ? .regular.interactive() : .regular
-            let styled: Glass = tint.map { base.tint($0) } ?? base
+            let styled: Glass = tint.map { Glass.regular.tint($0) } ?? .regular
             content.glassEffect(styled, in: shape)
         } else {
             content
@@ -58,10 +56,10 @@ public extension View {
         tint: Color? = nil,
         themeMode: ThemeMode = .system
     ) -> some View {
-        modifier(
+        let _ = interactive // Kept for source compatibility; touch handling stays cleanly in ButtonStyle
+        return modifier(
             UntilGlassModifier(
                 shape: shape,
-                interactive: interactive,
                 tint: tint,
                 themeMode: themeMode
             )

@@ -125,8 +125,9 @@ public struct EventCardView: View {
             VStack(alignment: .center, spacing: 3) {
                 Text(display.primaryLabel)
                     .font(.system(size: cardSize == .grid ? 11 : 12.5, weight: .bold, design: .monospaced))
+                    .monospacedDigit()
                     .tracking(1.6)
-                    .foregroundStyle(Color.white.opacity(0.88))
+                    .foregroundStyle(Color.white.opacity(0.90))
                     .lineLimit(1)
 
                 Text(event.title)
@@ -147,8 +148,9 @@ public struct EventCardView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(display.primaryLabel)
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .monospacedDigit()
                     .tracking(1.2)
-                    .foregroundStyle(Color.white.opacity(0.85))
+                    .foregroundStyle(Color.white.opacity(0.88))
                     .lineLimit(1)
 
                 Text(event.title)

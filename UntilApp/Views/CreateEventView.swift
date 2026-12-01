@@ -18,12 +18,13 @@ public struct CreateEventView: View {
 
     private static let vibePresets: [VibePreset] = [
         VibePreset(id: "event", label: "For this event", query: ""),
-        VibePreset(id: "minimal", label: "Minimal", query: "minimalist aesthetic wallpaper"),
-        VibePreset(id: "nature", label: "Nature", query: "misty mountain pine minimalist landscape"),
-        VibePreset(id: "cityscape", label: "Cityscape", query: "minimalist modern skyline twilight"),
-        VibePreset(id: "night", label: "Night Sky", query: "starry night sky aurora minimalist"),
-        VibePreset(id: "sunset", label: "Sunset", query: "warm golden hour sky clouds minimalist"),
-        VibePreset(id: "ocean", label: "Ocean", query: "calm ocean aerial waves minimalist"),
+        VibePreset(id: "minimal", label: "Minimal", query: "minimalist aesthetic architecture"),
+        VibePreset(id: "nature", label: "Nature", query: "misty mountains pine forest"),
+        VibePreset(id: "travel", label: "Travel", query: "scenic horizon wanderlust aerial"),
+        VibePreset(id: "architecture", label: "Architecture", query: "modern concrete shadow sunlight"),
+        VibePreset(id: "night", label: "Night Sky", query: "starry night aurora cosmos"),
+        VibePreset(id: "ocean", label: "Ocean", query: "calm aerial ocean waves"),
+        VibePreset(id: "warm", label: "Golden Hour", query: "warm golden sunset clouds"),
     ]
 
     private static let reminderPresets: [(label: String, minutes: Int)] = [
@@ -113,7 +114,6 @@ public struct CreateEventView: View {
                 VStack(spacing: 0) {
                     wizardHeader(palette: palette)
 
-                    // Progress Wayfinding
                     HStack(spacing: 8) {
                         ForEach(0..<4, id: \.self) { idx in
                             Capsule()
@@ -220,8 +220,8 @@ public struct CreateEventView: View {
                 Image(systemName: step == .name ? "xmark" : "arrow.left")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(palette.text)
-                    .frame(width: 42, height: 42)
-                    .untilGlass(in: Circle(), interactive: true, themeMode: store.settings.themeMode)
+                    .frame(width: 44, height: 44)
+                    .untilGlass(in: Circle(), themeMode: store.settings.themeMode)
             }
             .buttonStyle(TactileButtonStyle(haptic: .soft))
 
@@ -240,12 +240,12 @@ public struct CreateEventView: View {
                     Image(systemName: "calendar")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(palette.text)
-                        .frame(width: 42, height: 42)
-                        .untilGlass(in: Circle(), interactive: true, themeMode: store.settings.themeMode)
+                        .frame(width: 44, height: 44)
+                        .untilGlass(in: Circle(), themeMode: store.settings.themeMode)
                 }
                 .buttonStyle(TactileButtonStyle(haptic: .soft))
             } else {
-                Spacer().frame(width: 42)
+                Spacer().frame(width: 44)
             }
         }
         .padding(.horizontal, 18)
@@ -470,29 +470,28 @@ public struct CreateEventView: View {
             VStack(spacing: 14) {
                 // Library + Camera
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Select from your library")
+                    Text("Your Photos")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(palette.text)
 
                     HStack(spacing: 10) {
                         PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                            Text("Select Photo")
+                            Label("Photo Library", systemImage: "photo.on.rectangle")
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(palette.accentText)
                                 .padding(.horizontal, 18)
-                                .padding(.vertical, 10)
+                                .frame(height: 44)
                                 .background(palette.accent, in: Capsule())
                         }
-                        .simultaneousGesture(TapGesture().onEnded { HapticEngine.shared.playSoftImpact() })
 
                         Button {
                             showCamera = true
                         } label: {
-                            Text("Camera")
+                            Label("Camera", systemImage: "camera")
                                 .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(palette.text)
                                 .padding(.horizontal, 18)
-                                .padding(.vertical, 10)
+                                .frame(height: 44)
                                 .background(palette.surfaceSubtle, in: Capsule())
                         }
                         .buttonStyle(TactileButtonStyle(haptic: .soft))
@@ -506,127 +505,17 @@ public struct CreateEventView: View {
                         .strokeBorder(palette.border, lineWidth: 0.75)
                 )
 
-                // Live Aesthetic Wallpaper Search
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("Discover Wallpapers")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(palette.text)
-                        Spacer()
-                        Button {
-                            runWallpaperSearch(query: searchQuery)
-                        } label: {
-                            Text("Search")
-                                .font(.system(size: 13.5, weight: .bold))
-                                .foregroundStyle(palette.accentText)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 7)
-                                .background(palette.accent, in: Capsule())
-                        }
-                        .buttonStyle(TactileButtonStyle(haptic: .soft))
-                    }
-
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(palette.textMuted)
-                        TextField("Search aesthetic wallpapers (e.g. Kyoto, ocean)", text: $searchQuery)
-                            .font(.system(size: 14))
-                            .foregroundStyle(palette.text)
-                            .submitLabel(.search)
-                            .onSubmit {
-                                runWallpaperSearch(query: searchQuery)
-                            }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(palette.surfaceSubtle, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(Self.vibePresets) { vibe in
-                                let target = vibe.id == "event"
-                                    ? title.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    : vibe.query
-                                let active = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == target.lowercased()
-                                Button {
-                                    searchQuery = target
-                                    runWallpaperSearch(query: target)
-                                } label: {
-                                    Text(vibe.label)
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .foregroundStyle(active ? palette.accentText : palette.textSecondary)
-                                        .padding(.horizontal, 13)
-                                        .padding(.vertical, 7)
-                                        .background(active ? palette.accent : palette.surfaceSubtle, in: Capsule())
-                                }
-                                .buttonStyle(TactileButtonStyle(haptic: .selection))
-                            }
-                        }
-                    }
-
-                    if searching {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 158)
-                    } else if let searchError {
-                        Text(searchError)
-                            .font(.system(size: 13))
-                            .foregroundStyle(palette.textSecondary)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 28)
-                    } else if searchResults.isEmpty {
-                        Text("No wallpapers found. Try another keyword or mood preset.")
-                            .font(.system(size: 13))
-                            .foregroundStyle(palette.textSecondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 28)
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(searchResults) { item in
-                                    Button {
-                                        Task {
-                                            await selectRemoteWallpaper(item)
-                                        }
-                                    } label: {
-                                        AsyncImage(url: item.thumbURL) { phase in
-                                            switch phase {
-                                            case .success(let image):
-                                                image
-                                                    .resizable()
-                                                    .scaledToFill()
-                                            default:
-                                                Color(hex: "#1E1E22")
-                                            }
-                                        }
-                                        .frame(width: 112, height: 158)
-                                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                                    }
-                                    .buttonStyle(TactileButtonStyle(scaleTo: 0.96, haptic: .selection))
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(16)
-                .background(palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .strokeBorder(palette.border, lineWidth: 0.75)
-                )
-
                 // Curated Gradients & Solid Colors
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Text("Colours")
+                        Text("Colours & Gradients")
                             .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(palette.text)
                         Spacer()
                         Button {
                             showColorSheet = true
                         } label: {
-                            Text("Pick Colour")
+                            Text("Solid")
                                 .font(.system(size: 13.5, weight: .bold))
                                 .foregroundStyle(palette.accentText)
                                 .padding(.horizontal, 14)
@@ -662,10 +551,144 @@ public struct CreateEventView: View {
                                             .foregroundStyle(.white)
                                             .padding(10)
                                     }
-                                    .frame(width: 112, height: 158)
-                                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                                    .frame(width: 104, height: 140)
+                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 }
                                 .buttonStyle(TactileButtonStyle(scaleTo: 0.96, haptic: .selection))
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+                .background(palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(palette.border, lineWidth: 0.75)
+                )
+
+                // Unsplash Wallpaper Picker (2-Column Editorial Portrait Grid)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Unsplash Wallpapers")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(palette.text)
+                            Text("Curated portrait photography")
+                                .font(.system(size: 12))
+                                .foregroundStyle(palette.textMuted)
+                        }
+                        Spacer()
+                        Button {
+                            runWallpaperSearch(query: searchQuery)
+                        } label: {
+                            Text("Search")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundStyle(palette.accentText)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(palette.accent, in: Capsule())
+                        }
+                        .buttonStyle(TactileButtonStyle(haptic: .soft))
+                    }
+
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(palette.textMuted)
+                        TextField("Search Unsplash (e.g. Kyoto, alpine sunset)", text: $searchQuery)
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(palette.text)
+                            .submitLabel(.search)
+                            .onSubmit {
+                                runWallpaperSearch(query: searchQuery)
+                            }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 11)
+                    .background(palette.surfaceSubtle, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Self.vibePresets) { vibe in
+                                let target = vibe.id == "event"
+                                    ? title.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    : vibe.query
+                                let active = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == target.lowercased()
+                                Button {
+                                    searchQuery = target
+                                    runWallpaperSearch(query: target)
+                                } label: {
+                                    Text(vibe.label)
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(active ? palette.accentText : palette.textSecondary)
+                                        .padding(.horizontal, 13)
+                                        .padding(.vertical, 8)
+                                        .background(active ? palette.accent : palette.surfaceSubtle, in: Capsule())
+                                }
+                                .buttonStyle(TactileButtonStyle(haptic: .selection))
+                            }
+                        }
+                    }
+
+                    if searching {
+                        ProgressView("Searching Unsplash...")
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 180)
+                    } else if let searchError {
+                        Text(searchError)
+                            .font(.system(size: 13))
+                            .foregroundStyle(palette.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 28)
+                    } else if searchResults.isEmpty {
+                        Text("No wallpapers found. Try another keyword or mood preset.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 28)
+                    } else {
+                        LazyVGrid(
+                            columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                            spacing: 10
+                        ) {
+                            ForEach(searchResults) { item in
+                                Button {
+                                    Task {
+                                        await selectRemoteWallpaper(item)
+                                    }
+                                } label: {
+                                    ZStack(alignment: .bottomLeading) {
+                                        AsyncImage(url: item.thumbURL) { phase in
+                                            switch phase {
+                                            case .success(let image):
+                                                image
+                                                    .resizable()
+                                                    .scaledToFill()
+                                            default:
+                                                Color(hex: "#1E1E24")
+                                            }
+                                        }
+                                        .frame(height: 210)
+                                        .frame(maxWidth: .infinity)
+                                        .clipped()
+
+                                        LinearGradient(
+                                            colors: [Color.clear, Color.black.opacity(0.65)],
+                                            startPoint: .center,
+                                            endPoint: .bottom
+                                        )
+
+                                        Text(item.author)
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(.white.opacity(0.9))
+                                            .lineLimit(1)
+                                            .padding(.horizontal, 10)
+                                            .padding(.bottom, 8)
+                                    }
+                                    .frame(height: 210)
+                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                }
+                                .buttonStyle(TactileButtonStyle(scaleTo: 0.97, haptic: .selection))
                             }
                         }
                     }
@@ -707,8 +730,9 @@ public struct CreateEventView: View {
                     Spacer()
                     Text(display.primaryLabel)
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .monospacedDigit()
                         .tracking(1.6)
-                        .foregroundStyle(Color.white.opacity(0.88))
+                        .foregroundStyle(Color.white.opacity(0.90))
                     Text(event.title)
                         .font(activeFont.font(size: 38, weight: .bold))
                         .tracking(activeFont.tracking(for: 38))
@@ -787,7 +811,7 @@ public struct CreateEventView: View {
             } catch {
                 guard !Task.isCancelled else { return }
                 searching = false
-                searchError = "Could not load live wallpapers right now. Check connection or pick from your library."
+                searchError = "Could not load Unsplash wallpapers right now. Check connection or pick from your library."
             }
         }
     }
@@ -795,6 +819,7 @@ public struct CreateEventView: View {
     private func selectRemoteWallpaper(_ item: PhotoSearchResult) async {
         savingPhoto = true
         defer { savingPhoto = false }
+        PhotoSearchService.trackUnsplashDownloadIfNeeded(item)
         do {
             let (data, _) = try await URLSession.shared.data(from: item.fullURL)
             if let img = UIImage(data: data) {

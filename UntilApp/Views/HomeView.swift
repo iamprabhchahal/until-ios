@@ -80,113 +80,58 @@ public struct HomeView: View {
         ZStack {
             palette.background.ignoresSafeArea()
 
-            // Feed Content
-            if filteredEvents.isEmpty {
-                emptyState(palette: palette)
-            } else {
-                ScrollView(showsIndicators: false) {
-                    feedContent
-                        .padding(.horizontal, 16)
-                        .padding(.top, 84)
-                        .padding(.bottom, 108)
-                }
-            }
-
-            // Top & Bottom Scroll Edge Soft Masks
-            VStack {
-                LinearGradient(
-                    colors: [palette.background.opacity(0.95), palette.background.opacity(0.0)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 82)
-                .allowsHitTesting(false)
-
-                Spacer()
-
-                LinearGradient(
-                    colors: [palette.background.opacity(0.0), palette.background.opacity(0.95)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 92)
-                .allowsHitTesting(false)
-            }
-            .ignoresSafeArea()
-
-            // Floating Glass Header
-            VStack {
-                UntilGlassContainer(spacing: 12) {
-                    HStack(spacing: 10) {
-                        Button {
-                            showSettings = true
-                        } label: {
-                            Image(systemName: "line.3.horizontal")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(palette.text)
-                                .frame(width: 44, height: 44)
-                                .untilGlass(in: Circle(), interactive: true, themeMode: store.settings.themeMode)
-                        }
-                        .buttonStyle(TactileButtonStyle(haptic: .soft))
-
-                        Spacer()
-
-                        Button {
-                            let opening = !showFilterPopover
-                            if opening {
-                                HapticEngine.shared.playSoftImpact()
-                            }
-                            withAnimation(.spring(duration: 0.28, bounce: 0.0)) {
-                                showFilterPopover.toggle()
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text(filterTitle)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .lineLimit(1)
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .rotationEffect(.degrees(showFilterPopover ? 180 : 0))
-                            }
-                            .foregroundStyle(palette.text)
-                            .padding(.horizontal, 18)
-                            .frame(height: 44)
-                            .untilGlass(in: Capsule(), interactive: true, themeMode: store.settings.themeMode)
-                        }
-                        .buttonStyle(TactileButtonStyle(haptic: .none))
-
-                        Spacer()
-
-                        Button {
-                            showCreate = true
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(palette.text)
-                                .frame(width: 44, height: 44)
-                                .untilGlass(in: Circle(), interactive: true, themeMode: store.settings.themeMode)
-                        }
-                        .buttonStyle(TactileButtonStyle(haptic: .soft))
+            // Feed Content — top/bottom bars live cleanly in safeAreaInset so zero invisible overlays compete with taps
+            Group {
+                if filteredEvents.isEmpty {
+                    emptyState(palette: palette)
+                } else {
+                    ScrollView(showsIndicators: false) {
+                        feedContent
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                            .padding(.bottom, 20)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-
-                Spacer()
-
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                topBar(palette: palette)
+                    .background(
+                        LinearGradient(
+                            colors: [palette.background.opacity(0.94), palette.background.opacity(0.0)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
+                    )
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 SegmentedPillView(selection: $activeTab, themeMode: store.settings.themeMode)
-                    .padding(.bottom, 12)
+                    .padding(.top, 10)
+                    .padding(.bottom, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(
+                        LinearGradient(
+                            colors: [palette.background.opacity(0.0), palette.background.opacity(0.94)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .ignoresSafeArea(edges: .bottom)
+                        .allowsHitTesting(false)
+                    )
             }
 
             // Origin-Anchored Filter Popover Overlay
             if showFilterPopover {
-                Color.black.opacity(0.22)
+                Color.black.opacity(0.24)
                     .ignoresSafeArea()
+                    .contentShape(Rectangle())
                     .onTapGesture {
-                        withAnimation(.easeOut(duration: 0.16)) {
+                        withAnimation(.easeOut(duration: 0.14)) {
                             showFilterPopover = false
                         }
                     }
+                    .zIndex(19)
                     .transition(.opacity)
 
                 VStack {
@@ -198,7 +143,7 @@ public struct HomeView: View {
                         themeMode: store.settings.themeMode,
                         onOpenCalendar: { showCalendar = true },
                         onDismiss: {
-                            withAnimation(.easeOut(duration: 0.16)) {
+                            withAnimation(.easeOut(duration: 0.14)) {
                                 showFilterPopover = false
                             }
                         }
@@ -207,7 +152,8 @@ public struct HomeView: View {
                     .padding(.horizontal, 16)
                     Spacer()
                 }
-                .transition(.scale(scale: 0.90, anchor: .top).combined(with: .opacity))
+                .zIndex(20)
+                .transition(.scale(scale: 0.92, anchor: .top).combined(with: .opacity))
             }
         }
         .sheet(isPresented: $showCreate) {
@@ -221,7 +167,7 @@ public struct HomeView: View {
         .sheet(isPresented: $showCalendar) {
             CalendarScreenView { eventId in
                 showCalendar = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                     selectedEventID = eventId
                 }
             }
@@ -253,6 +199,67 @@ public struct HomeView: View {
                 deepLinkedCreate = false
             }
         }
+    }
+
+    @ViewBuilder
+    private func topBar(palette: UntilPalette) -> some View {
+        UntilGlassContainer(spacing: 12) {
+            HStack(spacing: 10) {
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(palette.text)
+                        .frame(width: 44, height: 44)
+                        .untilGlass(in: Circle(), themeMode: store.settings.themeMode)
+                }
+                .buttonStyle(TactileButtonStyle(haptic: .soft))
+
+                Spacer()
+
+                Button {
+                    let opening = !showFilterPopover
+                    if opening {
+                        HapticEngine.shared.playSoftImpact()
+                    } else {
+                        HapticEngine.shared.playLightImpact()
+                    }
+                    withAnimation(.spring(duration: 0.24, bounce: 0.0)) {
+                        showFilterPopover.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(filterTitle)
+                            .font(.system(size: 15, weight: .semibold))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .bold))
+                            .rotationEffect(.degrees(showFilterPopover ? 180 : 0))
+                    }
+                    .foregroundStyle(palette.text)
+                    .padding(.horizontal, 18)
+                    .frame(height: 44)
+                    .untilGlass(in: Capsule(), themeMode: store.settings.themeMode)
+                }
+                .buttonStyle(TactileButtonStyle(haptic: .none))
+
+                Spacer()
+
+                Button {
+                    showCreate = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(palette.text)
+                        .frame(width: 44, height: 44)
+                        .untilGlass(in: Circle(), themeMode: store.settings.themeMode)
+                }
+                .buttonStyle(TactileButtonStyle(haptic: .soft))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 
     @ViewBuilder

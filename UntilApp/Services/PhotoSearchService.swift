@@ -6,6 +6,23 @@ nonisolated public struct PhotoSearchResult: Identifiable, Hashable, Sendable {
     public let fullURL: URL
     public let author: String
     public let source: String
+    public let downloadLocationURL: URL?
+
+    public init(
+        id: String,
+        thumbURL: URL,
+        fullURL: URL,
+        author: String,
+        source: String,
+        downloadLocationURL: URL? = nil
+    ) {
+        self.id = id
+        self.thumbURL = thumbURL
+        self.fullURL = fullURL
+        self.author = author
+        self.source = source
+        self.downloadLocationURL = downloadLocationURL
+    }
 }
 
 nonisolated private struct UnsplashSearchResponse: Decodable {
@@ -17,25 +34,15 @@ nonisolated private struct UnsplashSearchResponse: Decodable {
         struct User: Decodable {
             let name: String?
         }
+        struct Links: Decodable {
+            let download_location: String?
+        }
         let id: String
         let urls: Urls?
         let user: User?
+        let links: Links?
     }
     let results: [Item]?
-}
-
-nonisolated private struct PexelsSearchResponse: Decodable {
-    struct Photo: Decodable {
-        struct Src: Decodable {
-            let large2x: String?
-            let portrait: String?
-            let medium: String?
-        }
-        let id: Int
-        let photographer: String?
-        let src: Src?
-    }
-    let photos: [Photo]?
 }
 
 nonisolated private struct WallhavenSearchResponse: Decodable {
@@ -66,22 +73,23 @@ nonisolated private struct OpenverseSearchResponse: Decodable {
 }
 
 nonisolated public enum PhotoSearchService {
+    private static var unsplashAccessKey: String? {
+        (Bundle.main.object(forInfoDictionaryKey: "UNSPLASH_ACCESS_KEY") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     public static func searchLiveWallpapers(rawQuery: String) async throws -> [PhotoSearchResult] {
         let queries = AestheticPhotoQueryBuilder.build(from: rawQuery)
 
-        if let unsplashKey = Bundle.main.object(forInfoDictionaryKey: "UNSPLASH_ACCESS_KEY") as? String,
-           !unsplashKey.isEmpty {
-            if let hits = try? await searchUnsplash(query: queries.stockQuery, accessKey: unsplashKey),
-               !hits.isEmpty {
-                return hits
+        if let key = unsplashAccessKey, !key.isEmpty {
+            let unsplashHits = try await searchUnsplash(query: queries.stockQuery, accessKey: key)
+            if !unsplashHits.isEmpty {
+                return unsplashHits
             }
-        }
-
-        if let pexelsKey = Bundle.main.object(forInfoDictionaryKey: "PEXELS_API_KEY") as? String,
-           !pexelsKey.isEmpty {
-            if let hits = try? await searchPexels(query: queries.stockQuery, apiKey: pexelsKey),
-               !hits.isEmpty {
-                return hits
+            // Retry with a serene minimalist fallback if an ultra-specific custom title had zero matches
+            let fallbackHits = try await searchUnsplash(query: "minimalist aesthetic landscape", accessKey: key)
+            if !fallbackHits.isEmpty {
+                return fallbackHits
             }
         }
 
@@ -93,14 +101,41 @@ nonisolated public enum PhotoSearchService {
         return try await searchOpenverse(query: queries.stockQuery)
     }
 
+    public static func trackUnsplashDownloadIfNeeded(_ item: PhotoSearchResult) {
+        guard let trackingURL = item.downloadLocationURL,
+              let key = unsplashAccessKey,
+              !key.isEmpty else {
+            return
+        }
+        Task {
+            var req = URLRequest(url: trackingURL)
+            req.setValue("Client-ID \(key)", forHTTPHeaderField: "Authorization")
+            req.setValue("v1", forHTTPHeaderField: "Accept-Version")
+            _ = try? await URLSession.shared.data(for: req)
+        }
+    }
+
     private static func searchUnsplash(query: String, accessKey: String) async throws -> [PhotoSearchResult] {
-        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-        guard let url = URL(string: "https://api.unsplash.com/search/photos?query=\(encoded)&per_page=15&orientation=portrait&content_filter=high") else {
+        guard var components = URLComponents(string: "https://api.unsplash.com/search/photos") else {
             return []
         }
+        components.queryItems = [
+            URLQueryItem(name: "query", value: query),
+            URLQueryItem(name: "per_page", value: "24"),
+            URLQueryItem(name: "orientation", value: "portrait"),
+            URLQueryItem(name: "content_filter", value: "high"),
+            URLQueryItem(name: "order_by", value: "relevant"),
+        ]
+        guard let url = components.url else { return [] }
+
         var req = URLRequest(url: url)
         req.setValue("Client-ID \(accessKey)", forHTTPHeaderField: "Authorization")
-        let (data, _) = try await URLSession.shared.data(for: req)
+        req.setValue("v1", forHTTPHeaderField: "Accept-Version")
+
+        let (data, response) = try await URLSession.shared.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw URLError(.badServerResponse)
+        }
         let decoded = try JSONDecoder().decode(UnsplashSearchResponse.self, from: data)
         return (decoded.results ?? []).compactMap { item in
             guard let fullStr = item.urls?.regular,
@@ -109,37 +144,14 @@ nonisolated public enum PhotoSearchService {
                   let thumb = URL(string: thumbStr) else {
                 return nil
             }
+            let downloadLoc = item.links?.download_location.flatMap(URL.init(string:))
             return PhotoSearchResult(
                 id: "unsplash_\(item.id)",
                 thumbURL: thumb,
                 fullURL: full,
                 author: item.user?.name ?? "Unsplash Photographer",
-                source: "Unsplash"
-            )
-        }
-    }
-
-    private static func searchPexels(query: String, apiKey: String) async throws -> [PhotoSearchResult] {
-        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-        guard let url = URL(string: "https://api.pexels.com/v1/search?query=\(encoded)&per_page=15&orientation=portrait") else {
-            return []
-        }
-        var req = URLRequest(url: url)
-        req.setValue(apiKey, forHTTPHeaderField: "Authorization")
-        let (data, _) = try await URLSession.shared.data(for: req)
-        let decoded = try JSONDecoder().decode(PexelsSearchResponse.self, from: data)
-        return (decoded.photos ?? []).compactMap { item in
-            guard let fullStr = item.src?.portrait ?? item.src?.large2x,
-                  let full = URL(string: fullStr),
-                  let thumb = URL(string: item.src?.medium ?? fullStr) else {
-                return nil
-            }
-            return PhotoSearchResult(
-                id: "pexels_\(item.id)",
-                thumbURL: thumb,
-                fullURL: full,
-                author: item.photographer ?? "Pexels Photographer",
-                source: "Pexels"
+                source: "Unsplash",
+                downloadLocationURL: downloadLoc
             )
         }
     }
@@ -169,7 +181,7 @@ nonisolated public enum PhotoSearchService {
             throw URLError(.badServerResponse)
         }
         let decoded = try JSONDecoder().decode(WallhavenSearchResponse.self, from: data)
-        return (decoded.data ?? []).prefix(15).compactMap { item in
+        return (decoded.data ?? []).prefix(16).compactMap { item in
             guard let fullStr = item.path,
                   let full = URL(string: fullStr),
                   let thumb = URL(string: item.thumbs?.large ?? item.thumbs?.original ?? fullStr) else {
@@ -186,17 +198,8 @@ nonisolated public enum PhotoSearchService {
     }
 
     private static func searchOpenverse(query: String) async throws -> [PhotoSearchResult] {
-        let tall = try await fetchOpenverse(query: query, tallOnly: true)
-        if tall.count >= 4 {
-            return tall
-        }
-        return try await fetchOpenverse(query: query, tallOnly: false)
-    }
-
-    private static func fetchOpenverse(query: String, tallOnly: Bool) async throws -> [PhotoSearchResult] {
         let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
-        let ratio = tallOnly ? "&aspect_ratio=tall" : ""
-        guard let url = URL(string: "https://api.openverse.org/v1/images/?q=\(encoded)&source=stocksnap,wordpress,rawpixel&category=photograph\(ratio)&page_size=15&mature=false") else {
+        guard let url = URL(string: "https://api.openverse.org/v1/images/?q=\(encoded)&source=stocksnap,wordpress,rawpixel&category=photograph&aspect_ratio=tall&page_size=18&mature=false") else {
             return []
         }
         var req = URLRequest(url: url)

@@ -13,22 +13,31 @@ public struct WidgetsSettingsView: View {
             now: .now,
             settings: store.settings
         )
+        let activeGroup = SharedPersistenceStore.activeAppGroupID
 
         List {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Widget Timeline")
-                        .font(.system(size: 16, weight: .bold))
-                    Text("Active target: \(snapshot.title) (\(visibleEvents.count) eligible)")
-                        .font(.system(size: 13.5))
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(activeGroup != nil ? Color.green : Color.orange)
+                        .frame(width: 9, height: 9)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(activeGroup != nil ? "Shared App Group Connected" : "Local Sandbox Mode")
+                            .font(.system(size: 15.5, weight: .bold))
+                        Text(
+                            activeGroup.map { "Container: \($0) · Target: \(snapshot.title)" }
+                                ?? "App Group entitlement unavailable — re-sign with App Groups enabled in AltStore/SideStore to sync Home Screen widgets."
+                        )
+                        .font(.system(size: 12.5))
                         .foregroundStyle(.secondary)
+                    }
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, 3)
 
                 Button {
                     store.pushWidgetSnapshotAndReload()
                     HapticEngine.shared.playSuccess()
-                    syncFeedback = "WidgetKit timeline reloaded."
+                    syncFeedback = "Synced \(visibleEvents.count) eligible countdowns to WidgetKit."
                 } label: {
                     Label("Sync Widgets Now", systemImage: "arrow.triangle.2.circlepath")
                         .font(.system(size: 15.5, weight: .semibold))
